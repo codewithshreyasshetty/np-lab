@@ -3,12 +3,12 @@
 TSPLIB is the instance library and file format TSP solvers exchange. This
 module covers the part np-lab's TSP solvers can use:
 
-- ``EDGE_WEIGHT_TYPE: EUC_2D``, ``CEIL_2D`` or ``GEO`` with a
+- ``EDGE_WEIGHT_TYPE: EUC_2D``, ``CEIL_2D``, ``GEO`` or ``ATT`` with a
   ``NODE_COORD_SECTION`` of ``<id> <x> <y>`` rows;
 - ``EDGE_WEIGHT_TYPE: EXPLICIT`` with ``EDGE_WEIGHT_FORMAT`` ``FULL_MATRIX``,
   ``LOWER_DIAG_ROW`` or ``UPPER_ROW``.
 
-Anything else (``ATT``, ``EUC_3D``, sparse explicit formats) raises a
+Anything else (``EUC_3D``, ``XRAY1``/``XRAY2``, sparse explicit formats) raises a
 ``ValueError`` that names the supported set instead of guessing. Every read
 produces a distance matrix through :meth:`TSPLIBInstance.distance_matrix`, so
 the result feeds ``nplab``'s solvers directly::
@@ -33,10 +33,10 @@ __all__ = [
     "write_tsplib",
 ]
 
-COORD_TYPES = ("EUC_2D", "CEIL_2D", "GEO")
+COORD_TYPES = ("EUC_2D", "CEIL_2D", "GEO", "ATT")
 EXPLICIT_FORMATS = ("FULL_MATRIX", "LOWER_DIAG_ROW", "UPPER_ROW")
 _SUPPORTED = (
-    "EDGE_WEIGHT_TYPE EUC_2D, CEIL_2D or GEO with NODE_COORD_SECTION, or "
+    "EDGE_WEIGHT_TYPE EUC_2D, CEIL_2D, GEO or ATT with NODE_COORD_SECTION, or "
     "EXPLICIT with EDGE_WEIGHT_FORMAT FULL_MATRIX, LOWER_DIAG_ROW or UPPER_ROW"
 )
 
@@ -62,6 +62,16 @@ def _geo_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
     cosine = 0.5 * ((1.0 + q1) * q2 - (1.0 - q1) * q3)
     # Floating-point roundoff can move a cosine just outside the acos domain.
     return int(6378.388 * math.acos(max(-1.0, min(1.0, cosine))) + 1.0)
+
+
+
+def _att_distance(x1: float, y1: float, x2: float, y2: float) -> int:
+    """TSPLIB's ATT pseudo-Euclidean distance (TSPLIB 95, section 2.5)."""
+    xd = x1 - x2
+    yd = y1 - y2
+    rij = math.sqrt((xd * xd + yd * yd) / 10.0)
+    tij = _nint(rij)
+    return tij + 1 if tij < rij else tij
 
 
 @dataclass(frozen=True)
@@ -142,8 +152,8 @@ class TSPLIBInstance:
 
         An EXPLICIT instance returns its matrix; a coordinate instance computes
         distances the way TSPLIB does: ``nint(sqrt(dx^2 + dy^2))`` for EUC_2D,
-        ``ceil(sqrt(dx^2 + dy^2))`` for CEIL_2D, or spherical distances in
-        integer kilometres for GEO.
+        ``ceil(sqrt(dx^2 + dy^2))`` for CEIL_2D, spherical distances in integer
+        kilometres for GEO, or the pseudo-Euclidean distance for ATT.
         """
         if self.matrix is not None:
             return [list(row) for row in self.matrix]
@@ -161,6 +171,8 @@ class TSPLIBInstance:
                 xj, yj = coords[j]
                 if geographic:
                     d = _geo_distance(xi, yi, xj, yj)
+                elif self.edge_weight_type == "ATT":
+                    d = _att_distance(xi, yi, xj, yj)
                 else:
                     d = round_fn(math.sqrt((xi - xj) ** 2 + (yi - yj) ** 2))
                 out[i][j] = out[j][i] = d
