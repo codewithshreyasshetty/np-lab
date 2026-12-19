@@ -185,7 +185,34 @@ def test_geographic_distances_reject_nonfinite_coordinates():
         read_tsplib(io.StringIO(text)).distance_matrix()
 
 
-@pytest.mark.parametrize("weight_type", ["ATT", "EUC_3D"])
+def test_att_distances_use_the_pseudo_euclidean_formula(tmp_path):
+    text = (
+        "NAME: att\nDIMENSION: 4\nEDGE_WEIGHT_TYPE: ATT\n"
+        "NODE_COORD_SECTION\n1 0 0\n2 10 0\n3 0 10\n4 30 40\nEOF\n"
+    )
+    instance = read_tsplib(io.StringIO(text))
+    # TSPLIB 95 section 2.5, worked by hand: for (0, 0) to (10, 0),
+    # rij = sqrt(100 / 10) = 3.16..., tij = nint(rij) = 3 < rij, so d = 4.
+    # For (0, 0) to (30, 40), rij = sqrt(2500 / 10) = 15.81...,
+    # tij = 16 > rij, so d = 16 with no extra increment.
+    matrix = [
+        [0, 4, 4, 16],
+        [4, 0, 5, 15],
+        [4, 5, 0, 14],
+        [16, 15, 14, 0],
+    ]
+    assert instance.edge_weight_type == "ATT"
+    assert instance.distance_matrix() == matrix
+
+    target = tmp_path / "att.tsp"
+    write_tsplib(instance, target)
+    reread = read_tsplib(target)
+    assert reread == instance
+    assert "EDGE_WEIGHT_TYPE: ATT" in dumps_tsplib(instance)
+    assert reread.distance_matrix() == matrix
+
+
+@pytest.mark.parametrize("weight_type", ["EUC_3D", "XRAY1"])
 def test_unsupported_edge_weight_type_is_rejected(weight_type):
     text = (
         f"NAME: unsupported\nDIMENSION: 2\nEDGE_WEIGHT_TYPE: {weight_type}\n"
