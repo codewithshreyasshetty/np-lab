@@ -64,7 +64,6 @@ def _geo_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
     return int(6378.388 * math.acos(max(-1.0, min(1.0, cosine))) + 1.0)
 
 
-
 def _att_distance(x1: float, y1: float, x2: float, y2: float) -> int:
     """TSPLIB's ATT pseudo-Euclidean distance (TSPLIB 95, section 2.5)."""
     xd = x1 - x2
